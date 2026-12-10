@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Manual de utilização — TP2 Rasterizador 2D com Antialiasing</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5pt;
+         line-height: 1.45; color: #1a1a1a; }
+  h1 { font-size: 17pt; margin: 0 0 2pt; color: #1f3864; }
+  h2 { font-size: 12.5pt; color: #1f3864; border-bottom: 1px solid #c9d3e3; padding-bottom: 2pt;
+       margin: 16pt 0 6pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  .sub { color: #555; margin-bottom: 10pt; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9.8pt; break-inside: avoid; }
+  th, td { border: 1px solid #b9c3d3; padding: 3pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #eef2f8; }
+  code { font-family: Menlo, Consolas, monospace; font-size: 9.3pt; background: #f2f2f2; padding: 0 2pt; }
+  ol, ul { margin: 0 0 6pt 18pt; padding: 0; }
+  li { margin-bottom: 3pt; }
+  .nota { background: #fff8e1; border: 1px solid #f0d48a; padding: 6pt 8pt; font-size: 9.8pt; margin: 6pt 0; }
+  .painel { font-family: Menlo, Consolas, monospace; font-size: 8.6pt; background: #f6f8fb;
+            border: 1px solid #c9d3e3; padding: 6pt 8pt; white-space: pre; line-height: 1.3;
+            float: right; margin: 0 0 6pt 12pt; }
+</style>
+</head>
+<body>
+
+<h1>Manual de utilização — TP2</h1>
+<div class="sub">Rasterizador 2D com Antialiasing · Computação Gráfica · PUC Minas<br>
+Caio Gomes Alcântara Glória (matrícula 763989) e Lucas Araújo Barduino Rodrigues</div>
+
+<h2>1. Como abrir o programa</h2>
+<p><b>Pelo executável</b> (não precisa de Python instalado):</p>
+<ul>
+  <li><b>macOS:</b> abra <code>TP1eTP2ComputacaoGrafica.app</code>. Na primeira vez, clique com o
+      botão direito e escolha <i>Abrir</i>; se não aparecer a opção, use <i>Ajustes do Sistema →
+      Privacidade e Segurança → Abrir Mesmo Assim</i>.</li>
+  <li><b>Windows:</b> rode o instalador ou abra <code>TP1eTP2ComputacaoGrafica.exe</code> da versão
+      portátil. Se aparecer o aviso do SmartScreen, clique em <i>Mais informações → Executar assim
+      mesmo</i>.</li>
+</ul>
+<p><b>Pelo código-fonte</b>, com <b>Python 3 e Tkinter</b> (sem nenhuma outra dependência). Na pasta
+do projeto, rode:</p>
+<p><code>python3 codigo/main.py</code></p>
+<ul>
+  <li><b>macOS:</b> dê dois cliques em <code>rodar_macos.command</code>. Se o Tkinter não estiver
+      instalado, use <code>brew install python-tk</code>.</li>
+  <li><b>Windows:</b> dê dois cliques em <code>rodar_windows.bat</code>. Na instalação do Python,
+      deixe marcada a opção <i>tcl/tk and IDLE</i>.</li>
+</ul>
+<p>A janela abre maximizada, com o painel de controles à esquerda e a área de desenho à direita.
+Tudo é feito com o mouse.</p>
+
+<h2>2. As abas TP1 e TP2</h2>
+<p>No topo do painel há dois botões, <b>TP1</b> e <b>TP2</b>. O botão da aba ativa fica marcado
+com uma seta (<code>&gt;</code>). As duas abas trabalham sobre <b>a mesma cena</b>: o que é
+desenhado numa aparece na outra.</p>
+<table>
+  <tr><th>Aba</th><th>O que mostra</th></tr>
+  <tr><td>TP1</td><td>Tudo do primeiro trabalho, igual a antes: pontos, retas, circunferências,
+      polígonos, seleção, transformações, recorte, Flood-Fill e Boundary-Fill, em cores.</td></tr>
+  <tr><td>TP2</td><td>A cena em <b>traço preto sobre fundo branco</b>, com e sem antialiasing,
+      em quatro resoluções, com exportação em PNG.</td></tr>
+</table>
+<p><img src="imagens/interface/interface_tp2_superamostragem.png" alt="Aba TP2 do programa"
+   style="width:100%; border:1px solid #c9d3e3"><br>
+<span style="font-size:9pt; color:#555">Aba TP2 com superamostragem (k = 3). As telas das duas
+abas estão em <code>imagens/interface/</code>.</span></p>
+
+<h2>3. Painel da aba TP2</h2>
+<div class="painel">[ TP1 ] [&gt; TP2 ]
+ Ferramenta ativa: ...
+ ┌ Desenhar
+ │ Reta DDA      Reta Bresenham
+ │ Circunferência  Polígono
+ │ Fechar polígono
+ │ Preencher polígono
+ │ ■ ■ ■ ■ ■ ■ ■ ■  (cores)
+ ├ Antialiasing
+ │ Sem antialiasing
+ │ Superamostragem
+ │ Média ponderada
+ │ fator k  ━━━━●━━━  (2 a 4)
+ ├ Resolução
+ │ [1/4] [1/2] [1x] [2x]
+ │ imagem 536 x 400 px, 280 ms
+ ├ Imagem
+ │ Exportar PNG
+ │ Comparar técnicas
+ ├ Geral
+ │ Desfazer       Limpar tudo
+ └</div>
+<p><b>Desenhar.</b> Escolha a ferramenta e use a área de desenho:</p>
+<ul>
+  <li><b>Reta DDA / Reta Bresenham:</b> clique no ponto inicial e depois no final. Entre os dois
+      cliques, a reta acompanha o mouse em cinza.</li>
+  <li><b>Circunferência:</b> clique no centro e arraste até o raio desejado.</li>
+  <li><b>Polígono:</b> clique em cada vértice. Para fechar, use o botão <i>Fechar polígono</i>
+      ou clique com o botão direito. São necessários pelo menos 3 vértices.</li>
+  <li><b>Preencher polígono:</b> escolha uma cor na paleta e clique dentro de um polígono. O
+      interior é pintado pelo algoritmo de varredura (scanline). Clicar de novo com a mesma cor
+      tira o preenchimento.</li>
+</ul>
+<p><b>Antialiasing.</b> Os três botões trocam a técnica da imagem mostrada, sempre com a mesma cena:</p>
+<ul>
+  <li><b>Sem antialiasing:</b> cada pixel fica aceso ou apagado.</li>
+  <li><b>Superamostragem:</b> média simples de k × k amostras por pixel.</li>
+  <li><b>Média ponderada:</b> o centro do pixel pesa mais que as bordas, e os vizinhos também
+      contribuem um pouco.</li>
+</ul>
+<p>O controle <b>fator k</b> define quantas amostras são usadas por pixel: k × k, ou seja, 4, 9 ou 16.</p>
+<p><b>Resolução.</b> Define o tamanho da imagem gerada em relação à área de desenho: 1/4, 1/2, 1× ou
+2×. A imagem sempre ocupa a área inteira, e por isso, em resoluções baixas, cada pixel aparece como
+um bloco maior. Abaixo dos botões aparecem o tamanho da imagem e o tempo que ela levou para ser gerada.</p>
+<p><b>Imagem.</b></p>
+<ul>
+  <li><b>Exportar PNG</b> salva a imagem que está na tela (sem as prévias em cinza), na resolução
+      escolhida.</li>
+  <li><b>Comparar técnicas</b> pede uma pasta e salva nela a mesma cena nas três técnicas, com o k e a
+      resolução atuais. O tempo de cada técnica aparece na barra de título.</li>
+</ul>
+<p><b>Geral.</b> <i>Desfazer</i> volta a última alteração, inclusive as feitas na aba TP1.
+<i>Limpar tudo</i> apaga a cena.</p>
+
+<h2>4. Roteiro rápido</h2>
+<ol>
+  <li>Clique em <b>TP2</b>.</li>
+  <li>Desenhe algumas retas inclinadas, uma circunferência e um polígono.</li>
+  <li>Com <i>Preencher polígono</i>, escolha uma cor e clique dentro do polígono.</li>
+  <li>Alterne entre <i>Sem antialiasing</i>, <i>Superamostragem</i> e <i>Média ponderada</i>. As
+      diferenças aparecem nas bordas das retas pouco inclinadas e da circunferência.</li>
+  <li>Clique em <b>1/4</b> para ver o serrilhado bem ampliado e repita a comparação.</li>
+  <li>Mude o <b>fator k</b> e observe o tempo de geração abaixo dos botões de resolução.</li>
+  <li>Use <b>Exportar PNG</b> ou <b>Comparar técnicas</b> para salvar as imagens.</li>
+</ol>
+
+<div class="nota"><b>Desempenho.</b> O antialiasing é calculado em Python puro, pixel a pixel. Em 1×
+leva menos de 1 segundo. A combinação mais pesada, 2× com k = 4 na média ponderada, leva alguns
+segundos, e durante esse tempo a janela fica parada.</div>
+
+<h2>5. Observações</h2>
+<ul>
+  <li>O Flood-Fill e o Boundary-Fill da aba TP1 dependem das cores da tela do TP1 e por isso aparecem
+      só nela. O preenchimento de polígono do TP2 aparece nas duas abas.</li>
+  <li>A seleção e o recorte da aba TP1 não alteram a imagem do TP2, que mostra a geometria inteira em
+      preto. As transformações (mover, girar, escalar, refletir) aparecem nas duas abas.</li>
+  <li>Os testes automáticos ficam na pasta <code>testes</code>: <code>teste_algoritmos.py</code>
+      (89 verificações), <code>teste_interface.py</code> (55 verificações; abre a janela por alguns
+      segundos) e <code>teste_plataformas.py</code> (confere se as imagens são idênticas às do macOS,
+      pixel a pixel).</li>
+</ul>
+
+</body>
+</html>

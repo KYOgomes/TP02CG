@@ -1,0 +1,142 @@
+# Gera e testa os executaveis do macOS e do Windows.
+#
+# Em cada sistema roda o script da pasta executavel (que roda os tres testes e
+# gera o executavel), abre o executavel pra ver se a janela aparece e tira
+# prints. No Windows tambem gera o instalador, instala e abre o programa
+# instalado. No fim, confere se as imagens deram iguais nos dois sistemas.
+#
+# Os arquivos gerados ficam na aba Actions do GitHub, em "Artifacts".
+
+name: Executaveis macOS e Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $achou = (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -or (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe") -or (Test-Path "$env:ProgramFiles\Inno Setup 7\ISCC.exe")
+          if (-not $achou) { choco install innosetup -y --no-progress }
+
+      - name: Testes e executavel (gerar_executavel_windows.bat)
+        shell: cmd
+        run: executavel\gerar_executavel_windows.bat < NUL
+
+      - name: Prints da interface
+        continue-on-error: true
+        shell: cmd
+        run: |
+          executavel\build\venv\Scripts\python.exe -m pip install -q pillow
+          executavel\build\venv\Scripts\python.exe .github\capturar_telas.py telas
+
+      - name: Abrir o executavel e o programa instalado
+        shell: pwsh
+        run: |
+          function Testar($exe, $print) {
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 20
+            $p.Refresh()
+            executavel\build\venv\Scripts\python.exe -c "from PIL import ImageGrab; ImageGrab.grab().save('telas/$print')"
+            if ($p.HasExited) { Write-Error "$exe fechou sozinho"; exit 1 }
+            Write-Host "titulo da janela: $($p.MainWindowTitle)"
+            if ($p.MainWindowTitle -notlike "TP1 Computa*") { Write-Error "a janela de $exe nao abriu"; exit 1 }
+            Stop-Process -Id $p.Id
+            Start-Sleep -Seconds 2
+          }
+          New-Item -ItemType Directory -Force telas | Out-Null
+          Testar "executavel\windows\TP1eTP2ComputacaoGrafica\TP1eTP2ComputacaoGrafica.exe" "5_executavel_aberto.png"
+          Start-Process "executavel\instalador\InstaladorTP1eTP2ComputacaoGrafica.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=C:\TesteTP" -Wait
+          Testar "C:\TesteTP\TP1eTP2ComputacaoGrafica.exe" "6_instalado_aberto.png"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: executavel-windows
+          path: |
+            executavel/TP1eTP2ComputacaoGrafica_Windows_portatil.zip
+            executavel/instalador/InstaladorTP1eTP2ComputacaoGrafica.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-windows
+          path: |
+            executavel/build/*.txt
+            telas/
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python do python.org (universal2)
+        run: |
+          for VER in $(curl -fsL https://www.python.org/ftp/python/ | grep -oE '"3\.14\.[0-9]+/"' | tr -d '"/' | sort -V -r); do
+            if curl -fsLO "https://www.python.org/ftp/python/$VER/python-$VER-macos11.pkg"; then break; fi
+          done
+          echo "versao: $VER"
+          sudo installer -pkg "python-$VER-macos11.pkg" -target /
+
+      - name: Testes e executavel (gerar_executavel_macos.command)
+        run: ./executavel/gerar_executavel_macos.command < /dev/null
+
+      - name: Conferir o executavel
+        run: |
+          APP=executavel/macos/TP1eTP2ComputacaoGrafica.app
+          file $APP/Contents/MacOS/TP1eTP2ComputacaoGrafica
+          lipo -archs $APP/Contents/MacOS/TP1eTP2ComputacaoGrafica | grep -q "x86_64 arm64"
+          echo "maior macOS minimo entre as bibliotecas:"
+          find $APP -type f \( -name "*.so" -o -name "*.dylib" -o -name Python \) -exec sh -c 'otool -l "$1" | awk "/LC_BUILD_VERSION/{f=1} f&&/minos/{print \$2; exit}"' _ {} \; | sort -V | tail -1
+
+      - name: Prints da interface
+        continue-on-error: true
+        run: |
+          executavel/build/venv/bin/python -m pip install -q pillow
+          executavel/build/venv/bin/python .github/capturar_telas.py telas
+
+      - name: Abrir o executavel
+        run: |
+          mkdir -p telas
+          open executavel/macos/TP1eTP2ComputacaoGrafica.app
+          sleep 20
+          pgrep -f "TP1eTP2ComputacaoGrafica.app/Contents/MacOS" || { echo "o executavel fechou sozinho"; exit 1; }
+          screencapture -x telas/5_executavel_aberto.png || true
+          pkill -f "TP1eTP2ComputacaoGrafica.app/Contents/MacOS"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: executavel-macos
+          path: executavel/TP1eTP2ComputacaoGrafica_macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-macos
+          path: |
+            executavel/build/*.txt
+            telas/
+
+  comparar:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: relatorio-*
+      - name: As imagens sao identicas no macOS e no Windows?
+        run: |
+          ls -R
+          diff relatorio-macos/executavel/build/assinaturas_macos.txt relatorio-windows/executavel/build/assinaturas_windows.txt && echo "IDENTICAS"

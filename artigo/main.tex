@@ -1,0 +1,569 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{url}
+
+\graphicspath{{figuras/}}
+
+% trechos de codigo em Python
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{gray},
+  frame=single,
+  framesep=4pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  breaklines=true,
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true
+}
+\renewcommand{\lstlistingname}{Listagem}
+
+% imagem com legenda curta embaixo, para os quadros lado a lado
+\newcommand{\quadro}[3]{%
+  \begin{tabular}{@{}c@{}}
+    \includegraphics[width=#1]{#2}\\[-2pt]
+    {\footnotesize #3}
+  \end{tabular}}
+
+\sloppy
+
+\title{Rasterizador 2D com Antialiasing:\\ Superamostragem e Média Ponderada}
+
+\author{Caio Gomes Alcântara Glória\inst{1}, Lucas Araújo Barduino Rodrigues\inst{1}}
+
+\address{Bacharelado em Ciência da Computação\\
+  Pontifícia Universidade Católica de Minas Gerais (PUC Minas)\\
+  Belo Horizonte -- MG -- Brasil
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  This paper describes a 2D rasterizer built on top of the application developed in
+  the first assignment of the Computer Graphics course. Lines (DDA and Bresenham),
+  circles (Bresenham) and polygons filled by scanline are rasterized in black over a
+  white background, at four image resolutions. Two antialiasing techniques were
+  implemented: supersampling with a box filter and supersampling with a weighted
+  (tent) filter. The same scene is rendered with and without antialiasing, exported
+  as PNG, and the results are compared regarding visual quality, computational cost
+  and the effect of the image resolution.
+\end{abstract}
+
+\begin{resumo}
+  Este artigo descreve um rasterizador 2D construído sobre a aplicação do primeiro
+  trabalho prático da disciplina de Computação Gráfica. Retas (DDA e Bresenham),
+  circunferências (Bresenham) e polígonos preenchidos por varredura (\textit{scanline})
+  são rasterizados em preto sobre fundo branco, em quatro resoluções de imagem. Foram
+  implementadas duas técnicas de antialiasing: superamostragem com média simples e
+  superamostragem com média ponderada (filtro em tenda). A mesma cena é gerada com e
+  sem antialiasing, exportada em PNG, e os resultados são comparados quanto à
+  qualidade visual, ao custo computacional e ao impacto da resolução.
+\end{resumo}
+
+% =====================================================================
+\section{Introdução}
+
+A rasterização converte uma descrição geométrica contínua (retas, curvas, polígonos)
+numa matriz discreta de pixels. Como cada pixel só pode estar aceso ou apagado, as
+bordas que não coincidem com a grade aparecem em degraus, efeito conhecido como
+\textit{aliasing} ou serrilhado~\cite{crow1977}. As técnicas de antialiasing atenuam
+esse efeito atribuindo aos pixels de borda tons intermediários, proporcionais à
+contribuição da primitiva para cada pixel~\cite{foley1990,hearn2004}.
+
+O objetivo deste trabalho é desenvolver uma aplicação capaz de compor uma cena com
+primitivas geométricas, rasterizá-la com e sem antialiasing e comparar os resultados.
+Como o enunciado permite, o trabalho foi construído sobre a aplicação do TP1, que já
+continha os algoritmos de rasterização de retas e circunferências. O painel da
+aplicação passou a ter duas abas no topo: \textbf{TP1}, com todas as funções do
+primeiro trabalho, e \textbf{TP2}, com as funções descritas neste artigo. As duas abas
+compartilham a mesma cena.
+
+Todos os algoritmos escrevem pixel a pixel numa matriz de bytes. A biblioteca gráfica
+(Tkinter) apenas exibe a imagem pronta e recebe os eventos do mouse. Não é usada
+nenhuma biblioteca externa: mesmo a gravação do PNG é feita pelo próprio programa.
+
+O restante do artigo está organizado assim: a Seção~\ref{sec:algoritmos} descreve os
+algoritmos; a Seção~\ref{sec:implementacao}, a organização do código e a interface; a
+Seção~\ref{sec:resultados} apresenta e discute os resultados; a
+Seção~\ref{sec:testes}, os testes; e a Seção~\ref{sec:conclusao} conclui o trabalho.
+
+% =====================================================================
+\section{Algoritmos implementados}\label{sec:algoritmos}
+
+\subsection{Rasterização das primitivas}
+
+As primitivas são rasterizadas pelos mesmos algoritmos do TP1:
+
+\begin{itemize}
+  \item \textbf{Retas por DDA}: a reta é dividida em $n = \max(|\Delta x|, |\Delta y|)$
+    passos iguais, e as coordenadas são arredondadas a cada passo.
+  \item \textbf{Retas por Bresenham}~\cite{bresenham1965}: só aritmética inteira. Uma
+    variável de erro decide se o próximo pixel anda apenas no eixo principal ou também
+    no secundário.
+  \item \textbf{Circunferências por Bresenham}~\cite{bresenham1977}: com o critério do
+    ponto médio, calcula-se um octante, que é espelhado nos outros sete.
+  \item \textbf{Polígonos}: o contorno é a sequência de arestas, rasterizadas como retas.
+\end{itemize}
+
+\subsection{Preenchimento de polígonos por varredura}\label{sec:scanline}
+
+O preenchimento usa o algoritmo de varredura (\textit{scanline})~\cite{foley1990}. Para
+cada linha $y$ da matriz, calcula-se a abscissa em que ela cruza cada aresta do
+polígono:
+\begin{equation}
+  x = x_1 + (y - y_1)\,\frac{x_2 - x_1}{y_2 - y_1}.
+\end{equation}
+As abscissas são ordenadas, e os pixels são pintados entre elas, de duas em duas
+(regra par-ímpar). Duas convenções evitam pixels duplicados ou faltando:
+\begin{itemize}
+  \item cada aresta vale no intervalo semiaberto $[y_{\min}, y_{\max})$, e assim o
+    vértice compartilhado por duas arestas não é contado duas vezes;
+  \item um pixel é pintado quando o seu centro está dentro do polígono, ou seja,
+    $x_a \le x < x_b$.
+\end{itemize}
+
+O algoritmo funciona com polígonos côncavos. Como só depende dos vértices, e não de
+uma semente nem das bordas já desenhadas, dá o mesmo resultado em qualquer
+resolução. Essa propriedade é essencial para a superamostragem, e é por ela que o
+Flood-Fill e o Boundary-Fill do TP1 foram mantidos apenas naquela aba. O mesmo teste
+par-ímpar identifica qual polígono o usuário clicou. A Listagem~\ref{lst:scanline}
+mostra o laço principal.
+
+\begin{lstlisting}[caption={Laço principal do preenchimento por varredura (\texttt{preenchimento.py}).},label={lst:scanline}]
+for y in range(y_inicio, y_fim + 1):
+    cruzamentos = _cruzamentos(vertices, y)    # x de cada aresta, ordenados
+    for i in range(0, len(cruzamentos) - 1, 2):
+        x_inicio = max(0, int(math.ceil(cruzamentos[i])))
+        x_fim = min(tela.largura, int(math.ceil(cruzamentos[i + 1])))
+        if x_fim > x_inicio:
+            ini = (y * tela.largura + x_inicio) * 3
+            tela.pixels[ini:ini + (x_fim - x_inicio) * 3] = cor_pixel * (x_fim - x_inicio)
+\end{lstlisting}
+
+\subsection{Conversão de coordenadas e espessura do traço}\label{sec:conversao}
+
+Os objetos ficam guardados em pixels da área de desenho. Para rasterizar numa matriz
+com $f$ pixels por pixel da área de desenho, cada ponto é convertido a partir do
+centro do pixel:
+\begin{equation}
+  x_{\text{matriz}} = (x + 0{,}5)\cdot f, \qquad f = s \cdot k,
+\end{equation}
+em que $s$ é a escala da imagem em relação à área de desenho ($1/4$, $1/2$, $1$ ou
+$2$) e $k$ é o fator de superamostragem ($k = 1$ sem antialiasing).
+
+Na superamostragem, um traço de um único subpixel ficaria quase invisível após a
+redução: com $k = 4$, ele cobriria só $1/4$ do pixel e resultaria num cinza claro.
+Por isso o traço é desenhado com um \textbf{pincel circular de diâmetro $k$}: cada
+pixel gerado pelo DDA ou pelo Bresenham na matriz ampliada recebe um disco de $k$
+subpixels. Depois da redução, a linha volta a ter um pixel de espessura, igual em
+qualquer inclinação. Com $k$ ímpar o disco tem um pixel central. Com $k$ par, o
+centro do disco cai entre pixels, e a posição é deslocada de meio subpixel para que o
+traço fique exatamente sobre a linha original. Com $k = 1$ o pincel é um único
+pixel, e o resultado é idêntico ao do TP1.
+
+\subsection{Superamostragem com média simples}\label{sec:ssaa}
+
+A cena é rasterizada numa matriz $k$ vezes maior em cada direção, ou seja, com
+$k \times k$ subpixels por pixel final. Em seguida, cada pixel recebe a média das
+cores dos seus subpixels~\cite{hearn2004}:
+\begin{equation}
+  C(x,y) = \frac{1}{k^2}\sum_{i=0}^{k-1}\sum_{j=0}^{k-1} c(kx + i,\; ky + j).
+\end{equation}
+O valor aproxima a fração da área do pixel coberta pela primitiva, o que corresponde
+a uma amostragem por área não ponderada (filtro caixa). Com $k^2$ amostras há
+$k^2 + 1$ tons possíveis entre branco e preto: 5, 10 e 17 tons para $k = 2$, $3$
+e $4$.
+
+\subsection{Superamostragem com média ponderada}\label{sec:ponderada}
+
+A segunda técnica usa a mesma matriz ampliada, mas cada subpixel tem um peso que
+decresce linearmente com a distância $d$ do seu centro ao centro do pixel (medida em
+pixels finais) e se anula a um pixel de distância. É um filtro em tenda, a versão
+discreta da amostragem por área ponderada com filtro cônico~\cite{foley1990}. O
+subpixel central pesa mais que os da borda, e parte dos pixels vizinhos também
+contribui:
+\begin{equation}
+  t(d) = \max(0,\,1 - |d|), \qquad
+  C(x,y) = \frac{\sum t(d_x)\,t(d_y)\; c}{\sum t(d_x)\,t(d_y)}.
+\end{equation}
+A Tabela~\ref{tab:pesos} mostra os pesos em uma direção. A máscara 2D é o produto
+dos pesos nas duas direções. Na borda da imagem, só entram os subpixels que existem, e
+a divisão é feita pela soma dos pesos usados.
+
+\begin{table}[ht]
+\centering
+\caption{Pesos do filtro em tenda em uma direção. Os valores em negrito são os
+subpixels do próprio pixel; os demais pertencem aos vizinhos.}
+\label{tab:pesos}
+\small
+\begin{tabular}{@{}ccc@{}}
+\toprule
+$k$ & Pesos & Amostras por pixel (2D) \\
+\midrule
+2 & $0{,}25$\quad $\mathbf{0{,}75}$\quad $\mathbf{0{,}75}$\quad $0{,}25$ & 16 \\
+3 & $0{,}33$\quad $\mathbf{0{,}67}$\quad $\mathbf{1}$\quad $\mathbf{0{,}67}$\quad $0{,}33$ & 25 \\
+4 & $0{,}125$\quad $0{,}375$\quad $\mathbf{0{,}625}$\quad $\mathbf{0{,}875}$\quad
+    $\mathbf{0{,}875}$\quad $\mathbf{0{,}625}$\quad $0{,}375$\quad $0{,}125$ & 64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As duas técnicas compartilham a mesma função de redução, que recebe a máscara como
+parâmetro (Listagem~\ref{lst:reduzir}). Na média simples, a máscara tem os $k^2$
+subpixels do pixel, todos com peso~1.
+
+\begin{lstlisting}[caption={Redução da matriz superamostrada (\texttt{antialiasing.py}).},label={lst:reduzir}]
+for y in range(altura):
+    for x in range(largura):
+        r = g = b = total = 0.0
+        for (dx, dy, peso) in mascara:
+            sx = x * k + dx
+            sy = y * k + dy
+            if 0 <= sx < grande.largura and 0 <= sy < grande.altura:
+                i = (sy * grande.largura + sx) * 3
+                r += peso * origem[i]
+                g += peso * origem[i + 1]
+                b += peso * origem[i + 2]
+                total += peso
+        j = (y * largura + x) * 3
+        destino[j] = int(r / total + 0.5)
+        destino[j + 1] = int(g / total + 0.5)
+        destino[j + 2] = int(b / total + 0.5)
+\end{lstlisting}
+
+\subsection{Exportação em PNG}
+
+A imagem é gravada em PNG~\cite{png2003} pelo próprio programa. O arquivo tem a
+assinatura de 8 bytes e três blocos, cada um com o seu CRC-32:
+\begin{itemize}
+  \item \texttt{IHDR}: largura, altura e o formato (RGB, 8 bits por canal);
+  \item \texttt{IDAT}: as linhas da imagem, cada uma precedida do byte de filtro~0 e
+    comprimidas com \texttt{zlib};
+  \item \texttt{IEND}: o fim do arquivo.
+\end{itemize}
+
+% =====================================================================
+\section{Implementação}\label{sec:implementacao}
+
+A aplicação foi escrita em Python~3 com Tkinter, em camadas. Os módulos de
+algoritmos não dependem da interface, o que permite testá-los sem abrir janela. A
+Tabela~\ref{tab:modulos} resume os módulos. Os marcados com (TP2) são novos ou
+receberam funções novas neste trabalho.
+
+\begin{table}[ht]
+\centering
+\caption{Organização do código.}
+\label{tab:modulos}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{9.6cm}@{}}
+\toprule
+Módulo & Responsabilidade \\
+\midrule
+\texttt{rasterizacao.py}   & DDA, Bresenham (reta) e Bresenham (circunferência) \\
+\texttt{preenchimento.py}  & Flood-Fill e Boundary-Fill (TP1); scanline e teste par-ímpar (TP2) \\
+\texttt{antialiasing.py}   & Máscaras de média simples e ponderada; redução da matriz (TP2) \\
+\texttt{cena.py}           & Rasterizador do TP2: conversão de coordenadas, pincel, resolução e técnica \\
+\texttt{recorte.py}        & Cohen-Sutherland e Liang-Barsky; no TP2, descarta o que fica fora da imagem \\
+\texttt{transformacoes.py} & Transformações 2D (TP1) \\
+\texttt{objetos.py}        & Ponto, reta, circunferência e polígono (agora com cor de preenchimento) \\
+\texttt{tela.py}           & Matriz de pixels; gravação em PNG (TP2) \\
+\texttt{main.py}           & Interface com as abas TP1 e TP2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A aba TP2 tem cinco grupos de controles:
+\begin{enumerate}
+  \item \textbf{desenho}: reta DDA, reta Bresenham, circunferência, polígono e
+    \textit{preencher polígono}, com uma paleta de oito cores;
+  \item \textbf{técnica}: \textit{sem antialiasing}, \textit{superamostragem} ou
+    \textit{média ponderada}, e um controle deslizante para o fator $k$ (de 2 a 4,
+    ou seja, de 4 a 16 amostras por pixel);
+  \item \textbf{resolução}: $1/4$, $1/2$, $1\times$ ou $2\times$ a área de desenho,
+    com o tamanho da imagem e o tempo de geração mostrados logo abaixo;
+  \item \textbf{imagem}: \textit{Exportar PNG} e \textit{Comparar técnicas}, que gera
+    a mesma cena nas três técnicas, salva as três imagens e informa o tempo de cada
+    uma;
+  \item \textbf{geral}: desfazer e limpar.
+\end{enumerate}
+
+A Figura~\ref{fig:interface} mostra as duas abas com a mesma cena. Na aba TP1, cada
+primitiva tem a sua cor; na aba TP2, tudo é desenhado em preto sobre fundo branco,
+aqui com superamostragem e $k = 3$.
+
+\begin{figure}[ht]
+\centering
+\quadro{0.49\textwidth}{interface_tp1}{Aba TP1}\hfill
+\quadro{0.49\textwidth}{interface_tp2}{Aba TP2 (superamostragem, $k=3$)}
+\caption{Interface da aplicação, com as abas TP1 e TP2 no topo do painel.}
+\label{fig:interface}
+\end{figure}
+
+A imagem é sempre mostrada ocupando toda a área de desenho. Em resoluções menores,
+ela é ampliada por um fator inteiro, e cada pixel aparece como um bloco. Assim, o
+efeito da resolução fica visível na própria tela. A imagem só é rasterizada de novo
+quando a cena ou alguma opção muda.
+
+A Tabela~\ref{tab:requisitos} relaciona cada requisito do enunciado à parte da
+aplicação que o atende.
+
+\begin{table}[ht]
+\centering
+\caption{Requisitos do enunciado e como foram atendidos.}
+\label{tab:requisitos}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{10cm}@{}}
+\toprule
+Requisito & Atendimento \\
+\midrule
+(a) três primitivas & Retas (DDA e Bresenham), circunferências (Bresenham) e polígonos \\
+(b) preencher polígonos & Scanline par-ímpar; ferramenta \textit{Preencher polígono} \\
+(c) superamostragem & Média simples de $k \times k$ subpixels (Seção~\ref{sec:ssaa}) \\
+(d) segunda técnica & Média ponderada com filtro em tenda (Seção~\ref{sec:ponderada}) \\
+(e) com e sem antialiasing & Botões de técnica sobre a mesma cena; \textit{Comparar técnicas} \\
+(f) resolução e parâmetros & Resolução de $1/4$ a $2\times$; fator $k$ de 2 a 4 \\
+(g) exportar imagem & \textit{Exportar PNG}, na resolução escolhida \\
+Fundo branco, traço preto & Todas as primitivas da aba TP2 são desenhadas em preto \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Resultados e análise}\label{sec:resultados}
+
+Todas as imagens desta seção foram geradas pelo botão \textit{Comparar técnicas} da
+aplicação, a partir da mesma cena:
+\begin{itemize}
+  \item um leque de retas DDA e Bresenham, de $0^\circ$ a $80^\circ$;
+  \item quatro circunferências concêntricas;
+  \item uma estrela e um triângulo preenchidos;
+  \item um quadrilátero apenas com contorno.
+\end{itemize}
+A área de desenho tem $536 \times 400$ pixels. A Figura~\ref{fig:cena} mostra a cena
+completa nas três técnicas, e a Figura~\ref{fig:zoom} mostra detalhes ampliados.
+
+\begin{figure}[ht]
+\centering
+\quadro{0.32\textwidth}{cena_sem_antialiasing}{Sem antialiasing}\hfill
+\quadro{0.32\textwidth}{cena_superamostragem_k3}{Superamostragem, $k=3$}\hfill
+\quadro{0.32\textwidth}{cena_media_ponderada_k3}{Média ponderada, $k=3$}
+\caption{A mesma cena nas três técnicas ($536 \times 400$ pixels, resolução $1\times$).}
+\label{fig:cena}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\quadro{0.32\textwidth}{zoom_leque_sem}{Sem antialiasing}\hfill
+\quadro{0.32\textwidth}{zoom_leque_super}{Superamostragem, $k=3$}\hfill
+\quadro{0.32\textwidth}{zoom_leque_pond}{Média ponderada, $k=3$}\\[6pt]
+\quadro{0.32\textwidth}{zoom_estrela_sem}{Sem antialiasing}\hfill
+\quadro{0.32\textwidth}{zoom_estrela_super}{Superamostragem, $k=3$}\hfill
+\quadro{0.32\textwidth}{zoom_estrela_pond}{Média ponderada, $k=3$}
+\caption{Detalhes ampliados quatro vezes (cada quadrado é um pixel). Em cima, o
+leque de retas; embaixo, a estrela preenchida sob uma das circunferências.}
+\label{fig:zoom}
+\end{figure}
+
+\subsection{Qualidade visual}
+
+\textbf{Sem antialiasing}, as retas de pouca inclinação se transformam em escadas de
+degraus longos, e a circunferência e as bordas da estrela ficam serrilhadas, pois
+cada pixel está aceso ou apagado. Outro efeito visível é a variação de intensidade com
+a inclinação: o Bresenham acende um pixel por coluna, e a reta de $45^\circ$, por ter
+comprimento $\sqrt{2}$ vezes maior, parece mais fina e mais clara que a
+horizontal~\cite{hearn2004}.
+
+\textbf{Com superamostragem (média simples)}, os pixels de borda recebem tons de
+cinza proporcionais à área coberta, e os degraus viram transições suaves. Retas
+horizontais e verticais alinhadas à grade continuam com um pixel preto puro, porque
+não há o que suavizar. Com o pincel circular, a espessura visual passa a ser a mesma
+em qualquer ângulo. A borda entre o preenchimento e o fundo também é suavizada.
+
+\textbf{Com a média ponderada}, as transições ficam ainda mais suaves, e quase não
+resta degrau visível. Em contrapartida, a imagem fica levemente desfocada, pois cada
+pixel recebe parte da cor dos vizinhos. Até uma reta horizontal alinhada ganha cinza
+nas linhas adjacentes: com $k = 2$, o perfil de intensidade medido é
+$223/64/223$, contra $255/0/255$ na média simples. É a troca clássica entre suavidade
+e nitidez.
+
+A Figura~\ref{fig:fator} mostra o efeito do fator $k$. A maior melhora acontece com
+$k = 2$. Com $k = 3$ e $k = 4$, os tons ao longo da reta ficam mais bem distribuídos,
+mas o ganho visual é cada vez menor, enquanto o custo cresce com $k^2$.
+
+\begin{figure}[ht]
+\centering
+\quadro{0.32\textwidth}{zoom_k2_super}{$k = 2$ (4 amostras)}\hfill
+\quadro{0.32\textwidth}{zoom_k3_super}{$k = 3$ (9 amostras)}\hfill
+\quadro{0.32\textwidth}{zoom_k4_super}{$k = 4$ (16 amostras)}\\[6pt]
+\quadro{0.32\textwidth}{zoom_k2_pond}{$k = 2$, ponderada}\hfill
+\quadro{0.32\textwidth}{zoom_k3_pond}{$k = 3$, ponderada}\hfill
+\quadro{0.32\textwidth}{zoom_k4_pond}{$k = 4$, ponderada}
+\caption{Efeito do fator de superamostragem $k$. Em cima, a média simples; embaixo, a
+média ponderada.}
+\label{fig:fator}
+\end{figure}
+
+\subsection{Custo computacional}
+
+A Tabela~\ref{tab:tempos} apresenta os tempos medidos pela própria aplicação
+(mediana de três execuções) num computador Apple M5 com Python~3.15, para a cena da
+Figura~\ref{fig:cena}.
+
+\begin{table}[ht]
+\centering
+\caption{Tempo para gerar a imagem, em milissegundos.}
+\label{tab:tempos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& & \multicolumn{1}{c}{Sem} & \multicolumn{3}{c}{Superamostragem} & \multicolumn{3}{c}{Média ponderada} \\
+\cmidrule(lr){3-3}\cmidrule(lr){4-6}\cmidrule(l){7-9}
+Resolução & Imagem & AA & $k=2$ & $k=3$ & $k=4$ & $k=2$ & $k=3$ & $k=4$ \\
+\midrule
+$1/4$     & $134 \times 100$  & 0,3 & 9   & 20   & 34   & 28   & 45   & 111  \\
+$1/2$     & $268 \times 200$  & 0,5 & 34  & 71   & 124  & 111  & 175  & 439  \\
+$1\times$ & $536 \times 400$  & 1,0 & 133 & 281  & 489  & 446  & 712  & 1977 \\
+$2\times$ & $1072 \times 800$ & 2,3 & 561 & 1161 & 1983 & 1887 & 2963 & 7552 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Sem antialiasing}, o custo é proporcional ao número de pixels das
+    primitivas, e não ao tamanho da imagem: cerca de 1~ms.
+  \item \textbf{Na superamostragem}, a matriz tem $k^2$ vezes mais pixels, e a
+    redução visita todos eles. O custo é $O(L \cdot A \cdot k^2)$, onde $L \times A$ é o
+    tamanho da imagem, e cresce perto de $k^2$, como mostra a linha $1\times$:
+    $133 \rightarrow 281 \rightarrow 489$~ms. A memória também multiplica por $k^2$:
+    em $2\times$ com $k = 4$, a matriz tem $4288 \times 3200$ subpixels
+    (cerca de 41~MB).
+  \item \textbf{A média ponderada} usa a mesma matriz, mas cada pixel lê mais
+    subpixels: 16, 25 e 64 para $k = 2$, $3$ e $4$, contra 4, 9 e 16 na média simples
+    (Tabela~\ref{tab:pesos}). Por isso ela é de 2,5 a 4 vezes mais lenta.
+  \item \textbf{Dobrar a resolução} quadruplica o número de pixels, e todos os tempos
+    com antialiasing ficam perto de quatro vezes maiores (com $k = 3$:
+    $20 \rightarrow 71 \rightarrow 281 \rightarrow 1161$~ms).
+\end{itemize}
+
+\subsection{Impacto da resolução}
+
+A Figura~\ref{fig:resolucao} mostra a mesma região da cena nas quatro resoluções,
+sempre no mesmo tamanho na página, como aparece na tela do programa.
+
+\begin{figure}[ht]
+\centering
+\quadro{0.235\textwidth}{res_1-4_sem}{$1/4$, sem AA}\hfill
+\quadro{0.235\textwidth}{res_1-2_sem}{$1/2$, sem AA}\hfill
+\quadro{0.235\textwidth}{res_1x_sem}{$1\times$, sem AA}\hfill
+\quadro{0.235\textwidth}{res_2x_sem}{$2\times$, sem AA}\\[6pt]
+\quadro{0.235\textwidth}{res_1-4_super}{$1/4$, $k=3$}\hfill
+\quadro{0.235\textwidth}{res_1-2_super}{$1/2$, $k=3$}\hfill
+\quadro{0.235\textwidth}{res_1x_super}{$1\times$, $k=3$}\hfill
+\quadro{0.235\textwidth}{res_2x_super}{$2\times$, $k=3$}
+\caption{A mesma região da cena em quatro resoluções. Em cima, sem antialiasing;
+embaixo, com superamostragem ($k = 3$).}
+\label{fig:resolucao}
+\end{figure}
+
+Com resolução menor, cada pixel cobre uma área maior da cena, e os degraus ficam
+proporcionalmente maiores. Em $1/4$, sem antialiasing, a estrela e a circunferência
+quase perdem a forma. É nessa situação que o antialiasing faz mais diferença: com
+superamostragem, a forma continua legível mesmo com poucos pixels. Ao aumentar a
+resolução, os degraus diminuem e o serrilhado fica menos perceptível, mas não
+desaparece.
+
+Aumentar a resolução e aplicar antialiasing atacam o mesmo problema por caminhos
+diferentes. Dobrar a resolução custa quatro vezes mais pixels na imagem final. A
+superamostragem com $k = 2$ também processa quatro vezes mais amostras, mas entrega
+uma imagem do mesmo tamanho, com bordas suavizadas.
+
+% =====================================================================
+\section{Testes}\label{sec:testes}
+
+O arquivo \texttt{teste\_algoritmos.py} reúne 89 verificações automáticas: 39 do TP1
+e 50 novas. Entre as novas:
+\begin{itemize}
+  \item o scanline pinta exatamente um quadrado de $9 \times 9$ pixels, acerta a área
+    de um triângulo com erro menor que 2\% e não pinta o vão de um polígono côncavo
+    em forma de U;
+  \item as máscaras somam $k^2$;
+  \item uma imagem de cor única não muda ao ser reduzida;
+  \item um pixel com metade da área coberta vira cinza de 50\%;
+  \item sem antialiasing, a imagem usa exatamente os pixels do DDA e do Bresenham;
+  \item a reta horizontal continua fina em todas as técnicas e valores de $k$;
+  \item o PNG gerado tem os blocos e os CRCs corretos e guarda os pixels sem perda.
+\end{itemize}
+
+O arquivo \texttt{teste\_interface.py} abre a aplicação e usa os botões e o mouse com
+eventos reais do Tkinter, em 55 verificações:
+\begin{itemize}
+  \item troca de abas e criação de cada primitiva nas duas abas;
+  \item preenchimento e desfazer;
+  \item as três técnicas, os valores de $k$ e as quatro resoluções;
+  \item a exportação, que é conferida reabrindo o PNG e comparando os pixels, e a
+    comparação das técnicas.
+\end{itemize}
+Todas as verificações passam.
+
+% =====================================================================
+\section{Conclusão}\label{sec:conclusao}
+
+O rasterizador cumpre todos os requisitos do enunciado e reaproveita, sem
+alterações, os algoritmos de rasterização do TP1. A comparação mostrou que:
+\begin{itemize}
+  \item \textbf{a superamostragem com média simples e $k = 2$ ou $3$} é o melhor
+    equilíbrio para esta aplicação: elimina o serrilhado visível, mantém as retas
+    nítidas e custa poucas centenas de milissegundos em resolução $1\times$;
+  \item \textbf{a média ponderada} produz o resultado mais suave e é preferível quando
+    a imagem será vista ampliada ou em baixa resolução, mas custa de 2,5 a 4 vezes
+    mais e desfoca levemente os traços;
+  \item \textbf{sem antialiasing}, a imagem é gerada praticamente de forma instantânea,
+    o que é adequado à edição interativa, mas o serrilhado é evidente, sobretudo em
+    retas de pouca inclinação e em resoluções baixas.
+\end{itemize}
+
+Uma limitação é o desempenho: a redução é feita em Python puro, pixel a pixel, e as
+combinações mais pesadas ($2\times$ com $k = 4$ na média ponderada) levam alguns
+segundos. Como trabalho futuro, a redução poderia ser feita de forma separável (uma
+passada horizontal e outra vertical), o que reduz o custo da média ponderada, ou
+restrita às regiões próximas das bordas das primitivas.
+
+% =====================================================================
+\section*{Declaração de uso de inteligência artificial}
+
+Conforme exigido no enunciado, declara-se que este trabalho usou IA generativa: o
+assistente Claude (Anthropic), por meio da ferramenta Claude Code. A IA foi usada nas
+seguintes tarefas:
+\begin{itemize}
+  \item análise do enunciado em relação ao TP1;
+  \item implementação do código novo do TP2 (\texttt{cena.py},
+    \texttt{antialiasing.py}, o scanline em \texttt{preenchimento.py}, a gravação de
+    PNG em \texttt{tela.py} e a aba TP2 em \texttt{main.py});
+  \item escrita dos testes automáticos;
+  \item geração das imagens e das medições de tempo;
+  \item redação deste artigo e do manual de utilização.
+\end{itemize}
+Os algoritmos de rasterização reaproveitados do TP1 não foram alterados, e os
+resultados apresentados foram conferidos pelos testes descritos na
+Seção~\ref{sec:testes}.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}
