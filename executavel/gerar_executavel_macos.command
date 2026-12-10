@@ -57,4 +57,5 @@ ditto -c -k --keepParent executavel/macos/TP1eTP2ComputacaoGrafica.app \
 
 echo
 echo "PRONTO. Abra executavel/macos/TP1eTP2ComputacaoGrafica.app"
-read -n 1 -s -p "Pressione qualquer tecla para fechar..."
+read -n 1 -s -p "Pressione qualquer tecla para fechar..." || true
+exit 0
