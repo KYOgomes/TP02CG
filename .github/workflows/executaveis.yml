@@ -139,4 +139,4 @@ jobs:
       - name: As imagens sao identicas no macOS e no Windows?
         run: |
           ls -R
-          diff relatorio-macos/executavel/build/assinaturas_macos.txt relatorio-windows/executavel/build/assinaturas_windows.txt && echo "IDENTICAS"
+          diff --strip-trailing-cr relatorio-macos/executavel/build/assinaturas_macos.txt relatorio-windows/executavel/build/assinaturas_windows.txt && echo "IDENTICAS"

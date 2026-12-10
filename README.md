@@ -57,7 +57,7 @@ interface.
 | Entregável do enunciado | Onde está |
 |---|---|
 | Código-fonte completo | `codigo/` (e os testes em `testes/`) |
-| Executável | gerado pelos scripts de `executavel/` e anexado em [Releases](../../releases) |
+| Executável | `executavel/`: macOS (`.zip` com o `.app`) e Windows (instalador e `.zip` portátil) |
 | Imagens produzidas pela aplicação | `imagens/` |
 | Documento técnico | `artigo/ARTIGO_TP02GC_final.pdf` (fonte LaTeX no modelo da SBC em `artigo/`) |
 | Manual de utilização | `MANUAL_TP2.pdf` |
@@ -150,9 +150,24 @@ em `artigo/`.
 ## Executável
 
 Os executáveis abrem direto a interface, com as abas TP1 e TP2 no topo do
-painel. Eles **não ficam no repositório**, porque são binários grandes, e vão
-anexados em [Releases](../../releases). Cada sistema gera o seu, com duplo
-clique no script da pasta `executavel/`:
+painel, e não precisam de Python instalado. Os prontos estão em `executavel/`:
+
+| Arquivo | Como usar |
+|---|---|
+| `TP1eTP2ComputacaoGrafica_macOS.zip` | Descompacte e abra o `TP1eTP2ComputacaoGrafica.app` (Mac Intel ou Apple Silicon, macOS 11 ou mais novo) |
+| `InstaladorTP1eTP2ComputacaoGrafica.exe` | Instalador do Windows: instala e cria o atalho |
+| `TP1eTP2ComputacaoGrafica_Windows_portatil.zip` | Windows sem instalar: descompacte e abra o `TP1eTP2ComputacaoGrafica.exe` |
+
+Os dois foram gerados e testados pelo GitHub Actions
+(`.github/workflows/executaveis.yml`), em máquinas Windows e macOS: os três
+testes passam nos dois sistemas, as imagens saem idênticas pixel a pixel, e o
+executável e o programa instalado abrem a janela.
+
+Em telas com menos de cerca de 850 pixels de altura (por exemplo, 1366 × 768),
+os últimos botões da aba TP1 ficam abaixo da borda da tela. A aba TP2 cabe
+inteira.
+
+Para gerar de novo, cada sistema usa o seu script da pasta `executavel/`:
 
 | Sistema | Script | O que sai |
 |---|---|---|

@@ -9,13 +9,12 @@ __pycache__/
 venv/
 
 # ---- gerado pelos scripts da pasta executavel ----
-# Executavel e binario grande: no Git ficaria no historico para sempre e todo
-# mundo que clonar pagaria esse peso. O lugar dele e em Releases.
+# Ficam no repositorio so os pacotes prontos (os .zip e o instalador, na
+# raiz de executavel/); as pastas de trabalho do PyInstaller nao.
 executavel/build/
 executavel/macos/
 executavel/windows/
 executavel/instalador/
-executavel/*.zip
 *.spec
 
 # ---- gerado pelo LaTeX (artigo) ----
