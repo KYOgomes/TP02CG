@@ -23,17 +23,17 @@ set V=executavel\build\venv\Scripts\python.exe
 %V% -m pip install -q pyinstaller || goto erro
 
 echo === Teste dos algoritmos ===
-%V% testes\teste_algoritmos.py > executavel\build\teste_algoritmos.txt
+%V% testes\teste_algoritmos.py > executavel\build\teste_algoritmos.txt 2>&1
 findstr /C:"RESULTADO" executavel\build\teste_algoritmos.txt
 findstr /C:", 0 com erro" executavel\build\teste_algoritmos.txt >nul || goto erro
 
 echo === Teste da interface (a janela abre por alguns segundos) ===
-%V% testes\teste_interface.py > executavel\build\teste_interface.txt
+%V% testes\teste_interface.py > executavel\build\teste_interface.txt 2>&1
 findstr /C:"RESULTADO" executavel\build\teste_interface.txt
 findstr /C:", 0 com erro" executavel\build\teste_interface.txt >nul || goto erro
 
 echo === Teste de plataformas (imagens iguais as do macOS?) ===
-%V% testes\teste_plataformas.py > executavel\build\assinaturas_windows.txt
+%V% testes\teste_plataformas.py > executavel\build\assinaturas_windows.txt 2>&1
 findstr /C:"ASSINATURA GERAL" /C:"RESULTADO" executavel\build\assinaturas_windows.txt
 findstr /C:"IGUAL ao macOS" executavel\build\assinaturas_windows.txt >nul || goto erro
 

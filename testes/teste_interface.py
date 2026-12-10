@@ -32,6 +32,10 @@ print("=" * 62)
 
 root = tk.Tk()
 app = main.Aplicacao(root)
+# o tamanho da area de desenho depende da tela; pro teste clicar nos mesmos
+# pontos em qualquer computador, ele finge sempre uma tela de 1470 x 956
+root.winfo_screenwidth = lambda: 1470
+root.winfo_screenheight = lambda: 956
 app.ajustar_a_tela()
 main.maximizar(root)
 root.update()

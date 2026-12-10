@@ -31,17 +31,17 @@ V=executavel/build/venv/bin/python
 "$V" -m pip install -q pyinstaller || erro "nao instalou o PyInstaller"
 
 echo "=== Teste dos algoritmos ==="
-"$V" testes/teste_algoritmos.py > executavel/build/teste_algoritmos.txt
+"$V" testes/teste_algoritmos.py > executavel/build/teste_algoritmos.txt 2>&1
 grep RESULTADO executavel/build/teste_algoritmos.txt
 grep -q ", 0 com erro" executavel/build/teste_algoritmos.txt || erro "teste dos algoritmos"
 
 echo "=== Teste da interface (a janela abre por alguns segundos) ==="
-"$V" testes/teste_interface.py > executavel/build/teste_interface.txt
+"$V" testes/teste_interface.py > executavel/build/teste_interface.txt 2>&1
 grep RESULTADO executavel/build/teste_interface.txt
 grep -q ", 0 com erro" executavel/build/teste_interface.txt || erro "teste da interface"
 
 echo "=== Teste de plataformas ==="
-"$V" testes/teste_plataformas.py > executavel/build/assinaturas_macos.txt
+"$V" testes/teste_plataformas.py > executavel/build/assinaturas_macos.txt 2>&1
 grep -E "ASSINATURA GERAL|RESULTADO" executavel/build/assinaturas_macos.txt
 grep -q "IGUAL ao macOS" executavel/build/assinaturas_macos.txt || erro "imagens diferentes do esperado"
 
